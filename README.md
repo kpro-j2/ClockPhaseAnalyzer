@@ -16,6 +16,7 @@ Tested device
 | FPGA              | Vender | Product number |
 | ---               | ---    | ---            |
 | Kintex-7          | AMD    | XC7K160T-2     |
+| Artix UltraScale+ | AMD    | XCAU25P-1      |
 
 ## Toolchain
 
@@ -25,7 +26,8 @@ Only reproducible `.xci` configurations are tracked; generated IP and Vivado pro
 
 The .xci files included in this repository were generated using the following versions of Vivado.
 
-2023.1
+2023.1  (Kintex-7)
+2023.1.1 (Artix UltraScale+)
 
 ## License
 
