@@ -5,19 +5,19 @@ use ieee.math_real.all;
 
 library mylib;
 use mylib.defPhase.all;
-use mylib.defCDCM.all;
 
 entity sim_PhaseStepGenerator is
 end entity;
 
 architecture behavior of sim_PhaseStepGenerator is
   -- DUT parameters
-  constant kPeriodClockPs : integer := 8000;
-  constant kHysPsStage    : integer := 10;
-  constant kDelayPerTap   : integer := 78;     -- delayPerTap of MikumariBlock (7-series, 200 MHz refclk)
+  constant kPeriodClockPs  : integer := 8000;
+  constant kBitDelayPerTap : integer := 16;    -- same as kBitDelayPerTap in defCDCM
+  constant kHysPsStage     : integer := 10;
+  constant kDelayPerTap    : integer := 78;     -- delayPerTap of MikumariBlock (7-series, 200 MHz refclk)
 
-  constant kClkPeriod     : time    := 8 ns;   -- 125 MHz
-  constant kDivWaitClk    : integer := 100;    -- > divider latency (QI+QF+3 clocks)
+  constant kClkPeriod      : time    := 8 ns;   -- 125 MHz
+  constant kDivWaitClk     : integer := 100;    -- > divider latency (QI+QF+3 clocks)
 
   -- DUT ports
   signal clk           : std_logic := '0';
@@ -45,9 +45,10 @@ begin
   -- DUT --------------------------------------------------------------------
   u_dut : entity mylib.PhaseStepGenerator
     generic map(
-      kPeriodClockPs => kPeriodClockPs,
-      kHysPsStage    => kHysPsStage,
-      enDebug        => false
+      kPeriodClockPs  => kPeriodClockPs,
+      kBitDelayPerTap => kBitDelayPerTap,
+      kHysPsStage     => kHysPsStage,
+      enDebug         => false
     )
     port map(
       stepPsStage   => stepPsStage,

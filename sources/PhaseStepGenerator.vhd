@@ -7,18 +7,18 @@ use xpm.vcomponents.all;
 
 library mylib;
 use mylib.defPhase.all;
-use mylib.defCDCM.all;
 
 entity PhaseStepGenerator is
   generic(
     -- Clock period
-    kPeriodClockPs : positive := 8000;
+    kPeriodClockPs  : positive := 8000;
 
     -- phase stage
-    kHysPsStage    : natural  := 10;
+    kBitDelayPerTap : positive := 16;   -- width of stepPsStage (= kBitDelayPerTap in defCDCM)
+    kHysPsStage     : natural  := 10;
     
     -- DEBUG --
-    enDebug       : boolean := false
+    enDebug         : boolean  := false
   );
   port
   (
