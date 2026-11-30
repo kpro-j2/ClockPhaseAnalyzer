@@ -3,7 +3,7 @@
 DDMTDC based clock phase analyzer for the modulated clock signal of the MIKUMARI link protocol.
 This function measures the phase variation of the modulation clock-which is returned from the secondary node-relative to the reference clock at the primary MIKUMARI link node, calculates the average phase shift value, accumulates the total variation, and generates a phase adjustment request signal for the MIKUMARI link.
 
-Stable version: 1.0.0
+Stable version: 1.1.0
 
 [Change log](ChangeLog.md)
 
