@@ -10,6 +10,8 @@ set cpa_files [list \
   [file join $CPA_DIR_PATH sources PhaseDetector.vhd] \
   [file join $CPA_DIR_PATH sources PhaseReference.vhd] \
   [file join $CPA_DIR_PATH sources PhaseStepGenerator.vhd] \
+  [file join $CPA_DIR_PATH sources UdivFixedSeq.v] \
+  [file join $CPA_DIR_PATH sources UdivFixedSeqCore.v] \
   [file join $CPA_DIR_PATH sources defPhase.vhd]
 ]
 
