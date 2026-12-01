@@ -45,6 +45,16 @@ The first measurement after reset or a rising edge on `clear` establishes the ba
 Tracks changes between averaged phase measurements and emits single-cycle `plus` or `minus` requests when the accumulated change crosses a step threshold with hysteresis.
 The clock period, adjustment step, and hysteresis are configurable in picoseconds, and reset or a rising edge on `clear` clears the residual change and starts a new baseline.
 
+### [UdivFixedSeqCore.v](UdivFixedSeqCore.v)
+
+Implements an unsigned fixed-point divider that computes a `QI.QF` quotient from `DW`-bit operands by shift, compare, and subtract, producing one quotient bit per clock without DSPs.
+It starts on a one-cycle `start` pulse, asserts `valid` after `QI+QF+1` cycles with the truncated quotient and remainder, and flags division by zero.
+
+### [UdivFixedSeq.v](UdivFixedSeq.v)
+
+Wraps `UdivFixedSeqCore` with AXI-Stream-like valid/ready handshakes on the input and output, holding each result in a one-deep output register until it is accepted.
+The latency from an accepted request to `m_axis_tvalid` is `QI+QF+3` cycles, and `PhaseStepGenerator` uses it to convert the step size from picoseconds into the normalized phase representation.
+
 ## Simulation files
 
 The `sim/` directory contains stimulus-driven testbenches for waveform inspection; they do not include automatic pass/fail assertions.

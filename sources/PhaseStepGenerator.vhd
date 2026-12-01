@@ -11,17 +11,20 @@ use mylib.defPhase.all;
 entity PhaseStepGenerator is
   generic(
     -- Clock period
-    kPeriodClockPs : positive := 8000;
+    kPeriodClockPs  : positive := 8000;
 
     -- phase stage
-    kStepPsStage   : positive := 78;
-    kHysPsStage    : natural  := 10;
+    kBitDelayPerTap : positive := 16;   -- width of stepPsStage (= kBitDelayPerTap in defCDCM)
+    kHysPsStage     : natural  := 10;
     
     -- DEBUG --
-    enDebug       : boolean := false
+    enDebug         : boolean  := false
   );
   port
   (
+    -- Phase step size (unit: ps, connect to delayPerTap of MikumariBlock)
+    stepPsStage   : in  std_logic_vector(kBitDelayPerTap-1 downto 0);
+
     -- Accumulator clear
     clear         : in  std_logic;
     
@@ -53,16 +56,44 @@ architecture RTL of PhaseStepGenerator is
   constant phase_base_range      : signed(phase_base'range) :=
     shift_left(to_signed(1, phase_base'length), kWidthFracPhaseAverage);
   
-  function ps_to_phase(ps : natural) return natural is
-    constant kScale          : natural := 2**kWidthFracPhaseAverage;
-    constant kScaleQuotient  : natural := kScale/kPeriodClockPs;
-    constant kScaleRemainder : natural := kScale mod kPeriodClockPs;
-  begin
-    return ps*kScaleQuotient + (ps*kScaleRemainder + kPeriodClockPs/2)/kPeriodClockPs;
-  end function;
+  -- ps -> phase conversion by divider: phase = ps / kPeriodClockPs (fixed point, 2^kWidthFracPhaseAverage = 1 period)
+  constant kWidthDivData    : natural := kBitDelayPerTap+1;          -- dividend/divisor width (+1 bit for step+hys)
+  constant kWidthDivQuoInt  : natural := kWidthDivData;              -- integer bits of quotient (must be equal to DW)
+  constant kWidthDivQuoFrac : natural := kWidthFracPhaseAverage+1;   -- fractional bits of quotient (+1 bit for rounding)
 
-  constant stage_range          : signed(phase_base'range) := to_signed(ps_to_phase(kStepPsStage), phase_base'length);
-  constant stage_range_with_hys : signed(phase_base'range) := to_signed(ps_to_phase(kStepPsStage+kHysPsStage), phase_base'length);
+  component UdivFixedSeq is
+    generic(
+      DW : integer;
+      QI : integer;
+      QF : integer
+    );
+    port(
+      clk                : in  std_logic;
+      rst                : in  std_logic;
+      s_axis_tvalid      : in  std_logic;
+      s_axis_tready      : out std_logic;
+      s_axis_dividend    : in  std_logic_vector(DW-1 downto 0);
+      s_axis_divisor     : in  std_logic_vector(DW-1 downto 0);
+      m_axis_tvalid      : out std_logic;
+      m_axis_tready      : in  std_logic;
+      m_axis_div_by_zero : out std_logic;
+      m_axis_q_int       : out std_logic_vector(QI-1 downto 0);
+      m_axis_q_frac      : out std_logic_vector(QF-1 downto 0);
+      m_axis_remainder   : out std_logic_vector(DW-1 downto 0)
+    );
+  end component;
+
+  signal div_divisor        : std_logic_vector(kWidthDivData-1 downto 0);
+  signal div_dividend_step  : std_logic_vector(kWidthDivData-1 downto 0);
+  signal div_dividend_hys   : std_logic_vector(kWidthDivData-1 downto 0);
+  signal quo_int_step       : std_logic_vector(kWidthDivQuoInt-1 downto 0);
+  signal quo_frac_step      : std_logic_vector(kWidthDivQuoFrac-1 downto 0);
+  signal quo_int_hys        : std_logic_vector(kWidthDivQuoInt-1 downto 0);
+  signal quo_frac_hys       : std_logic_vector(kWidthDivQuoFrac-1 downto 0);
+
+  signal stage_range          : signed(phase_base'range);
+  signal stage_range_with_hys : signed(phase_base'range);
+  signal step_enable          : std_logic;
   
   -- debug --
   attribute mark_debug : boolean;
@@ -74,6 +105,59 @@ architecture RTL of PhaseStepGenerator is
   signal reg_phase_acc  : signed(phase_base'range);
 
 begin
+
+  -- step size (ps -> phase) -------------------------------------------------
+  div_divisor       <= std_logic_vector(to_unsigned(kPeriodClockPs, kWidthDivData));
+  div_dividend_step <= std_logic_vector(resize(unsigned(stepPsStage), kWidthDivData));
+  div_dividend_hys  <= std_logic_vector(resize(unsigned(stepPsStage), kWidthDivData) + kHysPsStage);
+
+  u_div_step : UdivFixedSeq
+    generic map(
+      DW => kWidthDivData,
+      QI => kWidthDivQuoInt,
+      QF => kWidthDivQuoFrac
+    )
+    port map(
+      clk                => clk,
+      rst                => rst,
+      s_axis_tvalid      => '1',
+      s_axis_tready      => open,
+      s_axis_dividend    => div_dividend_step,
+      s_axis_divisor     => div_divisor,
+      m_axis_tvalid      => open,
+      m_axis_tready      => '1',
+      m_axis_div_by_zero => open,
+      m_axis_q_int       => quo_int_step,
+      m_axis_q_frac      => quo_frac_step,
+      m_axis_remainder   => open
+    );
+
+  u_div_hys : UdivFixedSeq
+    generic map(
+      DW => kWidthDivData,
+      QI => kWidthDivQuoInt,
+      QF => kWidthDivQuoFrac
+    )
+    port map(
+      clk                => clk,
+      rst                => rst,
+      s_axis_tvalid      => '1',
+      s_axis_tready      => open,
+      s_axis_dividend    => div_dividend_hys,
+      s_axis_divisor     => div_divisor,
+      m_axis_tvalid      => open,
+      m_axis_tready      => '1',
+      m_axis_div_by_zero => open,
+      m_axis_q_int       => quo_int_hys,
+      m_axis_q_frac      => quo_frac_hys,
+      m_axis_remainder   => open
+    );
+
+  -- round off the extra fractional bit
+  stage_range          <= signed(resize(shift_right(unsigned(quo_int_step & quo_frac_step) + 1, 1), phase_base'length));
+  stage_range_with_hys <= signed(resize(shift_right(unsigned(quo_int_hys  & quo_frac_hys ) + 1, 1), phase_base'length));
+  -- disable step output until the step size becomes valid (after reset, delayPerTap=0)
+  step_enable          <= '0' when stage_range = 0 else '1';
 
   -- reg
   u_reg_process : process(clk)
@@ -112,7 +196,11 @@ begin
         end if;
         phase_acc := acc_phase+phase_diff;
         -- check stage
-        if (phase_acc >= stage_range_with_hys) then
+        if (step_enable='0') then
+          acc_phase <= (others=>'0');
+          plus  <='0';
+          minus <='0';
+        elsif (phase_acc >= stage_range_with_hys) then
           acc_phase <= phase_acc-stage_range;
           plus  <='1';
           minus <='0';
